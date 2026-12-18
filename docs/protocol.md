@@ -14,7 +14,8 @@ firmware, resets settings or only serves LG's own diagnostics).
 
 - Bluetooth Classic Serial Port Profile, UUID `00001101-0000-1000-8000-00805f9b34fb`.
 - The app looks the RFCOMM channel up with SDP rather than hard-coding it.
-  An LG G1 uses channel 10; an LG US70TR uses channel 2.
+  An LG G1 uses channel 10; an LG US70TR uses channel 2; an LG S65TR uses
+  channel 6.
   Here BlueZ connects the service by its UUID (its profile API) and finds
   the channel itself, reusing records it already has: a connection takes
   0.2 to 2.5 s on an LG G1, with no lookup of its own each time. The
@@ -97,10 +98,11 @@ all, after which the app disconnects:
 6. On the extended flags' answer: the settings whose flags are set, then
    firmware chips and details if it supports updates.
 
-This library follows that order and waits as the app does, with two
-differences: it asks for the current input first and alone, before the
-opening messages, and it carries on without an answer rather than
-disconnecting. In step 6 it asks for what the flags offer, as the app does,
+This library follows that order and waits as the app does, with one
+difference: it carries on without an answer rather than disconnecting. It
+sends the opening messages and the request for the current input together,
+in the app's order, the moment the connection opens, and nothing else until
+the input is reported (see "Connecting, waking and scanning"). In step 6 it asks for what the flags offer, as the app does,
 with two differences: the subwoofer and rear speaker states are also asked
 for with their level flags, and the sleep timer is asked for only from a
 soundbar without feature flags. Until the flags are known (or if a
@@ -235,7 +237,7 @@ it). One byte per 8 flags:
 | `16` | Emergency check | none | `00` normal, `01` emergency (firmware recovery) mode | yes (handshake; `01` stops the start-up, see "Connecting") |
 | `17` | Firmware chip types | mask of chip makers the app supports: `01` ESS, `02` MCS, `04` CSR, `08` MTK, `10` Realtek | | yes (handshake, `1f`) |
 | `18` | MTK boot state | (sent by the soundbar) | `00` starting up, `01` started up, `ff` error | yes (see "Connecting"; unconfirmed) |
-| `19` | Model type | none | model type (`20` for a G1: soundbar) | yes (read, unused) |
+| `19` | Model type | none | model type (`20` for a G1: soundbar; an S65TR sends a malformed reply, see "What an LG S65TR does") | yes (read, unused) |
 | `20` | Bluetooth address support | | | no |
 | `23` | New model type | none | type, model ID (2 bytes), sub-type | yes (read, unused; asked only with the new model type flag, as by the app) |
 | `24` | Extended feature flags 2 | none | see above | yes (asked only with the Extended list 2 flag, as by the app) |
@@ -311,7 +313,7 @@ value, minimum, maximum; the app ignores level replies without a range.
 | `1f` | Initialise settings | which settings to reset | | never |
 | `21` | Rear level | value (signed) | value, minimum, maximum | yes |
 | `22` | Surround (rear output) | `01`/`00` | same | yes |
-| `24` | Smart diagnosis | sub-command, see below | | never |
+| `24` | Smart diagnosis | sub-command, see below | sub-command, then its result | never (see "What an LG S65TR does" for the sound check) |
 | `25` | Subwoofer state | none | `01` connected, `00` not, `ff` not reported; a G1 answers | yes (asked with the `00/24` flag, as by the app, or with the woofer level flag: a G1 has no `00/24` but answers; that the level flag means a separate subwoofer, not a built-in one, is unconfirmed) |
 | `26` | Center level | value (signed) | value, minimum, maximum | yes |
 | `27` | Side level | value (signed) | value, minimum, maximum | yes |
@@ -325,7 +327,7 @@ value, minimum, maximum; the app ignores level replies without a range.
 | `30` | Meridian EQ list | | | no (flag) |
 | `38` | Sound feedback (beep) | `01`/`00` | same | no (flag) |
 | `43` | Rear speaker state | none | state, then bit 0 left and bit 1 right connected; a G1 does not answer, even with rear speakers | yes (asked with the `00/24` flag, as by the app, or with the rear level flag) |
-| `44` | Speaker mute for sound check | mask: `00` none, `01` main, `02` subwoofer, `08` rear left, `10` rear right | | never |
+| `44` | Speaker mute for sound check | mask of speakers to mute: `00` none, `01` main, `02` subwoofer, `08` rear left, `10` rear right | same | yes (`mute_speakers()`, offered with the smart diagnosis flag or the `00/24` flag; an S65TR takes it without the `00/24` flag, see "What an LG S65TR does") |
 | `49` | LED display | value | same | no (needs `00/24`) |
 | `57` | Up-mixer | | | no (needs `00/24`) |
 | `58` | WOW Orchestra | | | no (needs `00/24`) |
@@ -452,13 +454,15 @@ What an LG G1 (with Auto Power on and BT LOCK off) does, as tested:
 - **It only says what it was on if asked first.** Before the move it
   answers `00/0b` with the input it was on; after it, it reports only
   Bluetooth, and its own reports, unasked, have only ever said Bluetooth.
-  The LG app asks for the input last in its start-up sequence; this
-  library asks first and alone, the moment the connection opens (from a
-  worker thread, so a busy event loop cannot delay it), and sends
-  nothing else until it is answered; then it follows the app's start-up
-  order (see "Connecting" above). Leaving out the app's opening messages
-  (`00/15` to `00/17`) did not stop the move; they are sent after the input
-  is answered. The diagnostics record when each step happened.
+  The LG app asks for the input last in its opening messages; this
+  library sends them and the input request together, the moment the
+  connection opens (from a worker thread, so a busy event loop cannot
+  delay it), and sends nothing else until the input is answered; then it
+  follows the app's start-up order (see "Connecting" above). Leaving out
+  the app's opening messages (`00/15` to `00/17`) did not stop the move,
+  but an LG S65TR does not answer the input request without them (see
+  "What an LG S65TR does"). Whether sending them first delays a G1's
+  answer is unconfirmed. The diagnostics record when each step happened.
 - **Asked alone, the input is always reported before the move.** In 12
   connections (eARC, USB, LG TV, HDMI) it came 0.02 to 0.1 seconds after the
   connection opened, the feature flags by 0.2 seconds, and the move 0.2 to
@@ -526,6 +530,50 @@ checking that it is nearby and plugged in; it only offers turning on to
 Wi-Fi models in network standby. "Bluetooth standby mode" and "Bluetooth
 connection restriction" (BT LOCK) are Wi-Fi model settings in the app; on a
 G1, BT LOCK is set with the remote.
+
+## What an LG S65TR does
+
+As seen in a few connections (Auto power on), where it differs from a G1:
+
+- **It does not answer the input request alone.** Sent `00/0b` alone as the
+  connection opens, it sent nothing at all for 5 seconds. With the app's
+  opening messages (`00/15`, `00/16`, `00/17 1f`) before it, it answers
+  about 0.7 seconds after the connection opens, after first sending `0d/59`
+  (6 bytes: its Bluetooth Low Energy address), `00/16` and a few states
+  unasked.
+- **Connecting did not move it to Bluetooth.** On Optical/HDMI ARC (`c3`),
+  it reported `c3` and stayed on it.
+- **Its model type reply is malformed.** It answers `00/19` with
+  `41 54 00 19 04 22 da`: the length says 4 bytes, but one byte (`22`) and
+  its checksum follow. The frame is dropped as having a bad checksum, and
+  the next frame is read normally. Its new model type (`00/23`) is
+  `22 00 06 00`.
+- **Its firmware details** (`0c/01`) give the model as `S60TR`, with chips
+  PEQ, TOUCH, DSP, SUB, DJ Sound and MAIN. It reports inputs `07`, `40` and
+  `d0` (`00/04`) while on `c3`.
+- **Its feature flags.** Extended feature flags (`00/08`)
+  `d4 81 00 de 00 a1 00 13 12 a6`; extended feature flags 2 (`00/24`)
+  `4b 20 00 00 00 39`. So it has auto power down, soundbar mode, sound
+  feedback, smart diagnosis and the LED display, which this library does not
+  offer yet (they answer `01`, `00`, `01`, and `00` for the LED display),
+  but not the speaker mute sound check flag or TV remote.
+- **Smart diagnosis** (`0d/24`): supported items (`01`) answers `01`;
+  initial info (`02`) answers `00 07 01 0a 02 00 03 00 04 01` (the last
+  byte was `00` in another connection); amplifier check (`03`) answers
+  `00`; current volume (`04`) answers the volume, as `<input>/02` reports
+  it.
+- **The app's sound check.** Run (`0d/24 00 00`) moves it to Bluetooth and
+  sets the volume to 10. The phone then plays the test sound over
+  Bluetooth audio, and the app mutes all speakers but one with `0d/44`:
+  `1a` (main only), then `19` (subwoofer only), with `00` after each, and
+  finally selects the input it was on again (`00/01 df`). It takes `0d/44`
+  even though its `00/24` flags leave out the speaker mute sound check.
+  The rear speakers were not connected, so their masks were not seen.
+- **It mutes speakers one by one in normal use too.** On Optical/HDMI ARC,
+  playing from the TV, without the sound check's run command, each mask
+  did as its bits say (checked by ear): `1a` main only, `19` subwoofer only,
+  `13` rear left only, `0b` rear right only, `03` both rears, `00` all. It
+  echoes each mask back.
 
 ## What an LG G1's manual adds
 
