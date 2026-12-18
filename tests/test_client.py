@@ -42,13 +42,13 @@ async def test_connect_runs_handshake_and_reads_state(soundbar: FakeSoundbar) ->
     await client.connect()
 
     assert client.connected
-    # The input first and alone, then the LG app's opening messages and its
-    # steps in its order. The flags are not asked for again.
+    # The LG app's opening messages and the input request, as the connection
+    # opens, then its steps in its order. The flags are not asked for again.
     assert soundbar.sent[:10] == [
-        Frame(0x00, 0x0B),
         Frame(0x00, 0x15),
         Frame(0x00, 0x16),
         Frame(0x00, 0x17, b"\x1f"),
+        Frame(0x00, 0x0B),
         Frame(0xC4, 0x03),
         Frame(0x00, 0x19),
         Frame(0x00, 0x04),
@@ -180,7 +180,8 @@ async def test_silent_device_fails_handshake(
 async def test_soundbar_closing_during_handshake_cannot_connect(
     soundbar: FakeSoundbar,
 ) -> None:
-    soundbar.drop_after = 2
+    # Dropped on the first step after the input is reported.
+    soundbar.drop_after = 5
     client = make_client(soundbar)
 
     with pytest.raises(CannotConnect, match="closed the connection"):
@@ -519,8 +520,26 @@ async def test_connect_sends_nothing_until_the_input_is_reported(
         pytest.raises(HandshakeFailed),
     ):
         await client.connect()
-    assert soundbar.sent == [Frame(0x00, 0x0B)]
+    assert soundbar.sent == [
+        Frame(0x00, 0x15),
+        Frame(0x00, 0x16),
+        Frame(0x00, 0x17, b"\x1f"),
+        Frame(0x00, 0x0B),
+    ]
     assert set(client.timings) == {"connecting"}
+
+
+async def test_connect_to_a_soundbar_that_needs_the_opening_messages(
+    soundbar: FakeSoundbar,
+) -> None:
+    # It answers the input request only after the opening messages.
+    soundbar.needs_opening_messages = True
+    soundbar.switch_to_bt_on_connect = True
+    client = make_client(soundbar)
+    await client.connect(keep_input=True)
+    assert client.connected
+    # It reported the input it was on before moving to Bluetooth.
+    assert client.initial_function == 0xC4
 
 
 async def test_connect_records_handshake_timings(soundbar: FakeSoundbar) -> None:
