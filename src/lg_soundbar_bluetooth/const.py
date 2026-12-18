@@ -8,7 +8,7 @@ with the current input's code as their major byte.
 
 from __future__ import annotations
 
-from enum import IntEnum
+from enum import IntEnum, IntFlag
 
 SPP_UUID = "00001101-0000-1000-8000-00805f9b34fb"
 
@@ -192,6 +192,7 @@ class UtilityCommand(IntEnum):
     DIALOG_CONTROL = 0x2B
     SPECIAL_EQ = 0x2C
     REAR_STATE = 0x43
+    SPEAKER_MUTE = 0x44
 
 
 class Feature(IntEnum):
@@ -211,6 +212,7 @@ class Feature(IntEnum):
     REAR_LEVEL = 3 * 8 + 7
     NIGHT_TIME = 4 * 8 + 7
     SURROUND_SETTING = 5 * 8 + 0
+    SMART_DIAGNOSIS = 5 * 8 + 5
     SIDE_LEVEL = 5 * 8 + 6
     CENTER_LEVEL = 5 * 8 + 7
     UPWARD_LEVEL = 6 * 8 + 5
@@ -269,6 +271,22 @@ class Feature2(IntEnum):
     BLE_ADDRESS = 5 * 8 + 3
     THINQ_APP = 5 * 8 + 4
     USAGE_STATISTICS = 5 * 8 + 5
+
+
+class Speaker(IntFlag):
+    """Speakers to mute with the speaker mute command (0d/44).
+
+    Muting all but one plays only that one, as the LG app's sound check
+    does. No speakers (Speaker(0)) unmutes them all.
+    """
+
+    MAIN = 0x01
+    SUBWOOFER = 0x02
+    REAR_LEFT = 0x08
+    REAR_RIGHT = 0x10
+
+
+ALL_SPEAKERS = Speaker.MAIN | Speaker.SUBWOOFER | Speaker.REAR_LEFT | Speaker.REAR_RIGHT
 
 
 # Inputs shown as the single Optical/HDMI ARC input when a soundbar has

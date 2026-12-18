@@ -6,6 +6,7 @@ import logging
 from dataclasses import dataclass, field
 
 from .const import (
+    ALL_SPEAKERS,
     COMBINED_ARC_FUNCTIONS,
     DEFAULT_TONE_RANGE,
     FEATURE_FLAG_BYTES,
@@ -26,6 +27,7 @@ from .const import (
     Function,
     FunctionCommand,
     GeneralCommand,
+    Speaker,
     SpecialEq,
     UpdateCommand,
     UtilityCommand,
@@ -136,6 +138,9 @@ class SoundbarState:
     sleep_timer: int | None = None
     woofer_connected: bool | None = None
     rear_connected: bool | None = None
+    # The speakers muted with the speaker mute command (0d/44), as the
+    # soundbar last echoed them; None until set on this connection.
+    muted_speakers: Speaker | None = None
     # Connection states the current input reported, by command.
     connect_states: dict[int, bool] = field(default_factory=dict)
     firmware_chips: list[int] = field(default_factory=list)
@@ -221,6 +226,20 @@ class SoundbarState:
     def supports_2(self, feature: Feature2) -> bool:
         """Return whether the soundbar reported a second extended feature flag."""
         return self.features_2 is not None and feature in self.features_2
+
+    @property
+    def speaker_mute_supported(self) -> bool:
+        """Return whether speakers can be muted one by one for a sound check.
+
+        The second extended feature list has a flag for it, but an S65TR,
+        which leaves it out, takes the command for the LG app's sound check,
+        which comes with smart diagnosis. So either flag counts. (A G1 has
+        the smart diagnosis flag; whether it takes the command is
+        unconfirmed.)
+        """
+        return self.supports(Feature.SMART_DIAGNOSIS) or self.supports_2(
+            Feature2.SPEAKER_MUTE_SOUND_CHECK
+        )
 
     @property
     def asks_woofer_state(self) -> bool:
@@ -365,6 +384,8 @@ class SoundbarState:
             self.woofer_connected = _connected(payload[0])
         elif command == UtilityCommand.REAR_STATE:
             self.rear_connected = _connected(payload[0])
+        elif command == UtilityCommand.SPEAKER_MUTE:
+            self.muted_speakers = Speaker(payload[0]) & ALL_SPEAKERS
 
     def _apply_update(self, frame: Frame) -> None:
         """Read firmware details; nothing here changes the soundbar."""
