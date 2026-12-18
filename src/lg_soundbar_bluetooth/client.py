@@ -19,6 +19,7 @@ from bluetooth_classic import (
 )
 
 from .const import (
+    ALL_SPEAKERS,
     COMBINED_ARC_FUNCTIONS,
     CONNECT_STATE_COMMANDS,
     DEFAULT_VOLUME_MAX,
@@ -33,6 +34,7 @@ from .const import (
     Function,
     FunctionCommand,
     GeneralCommand,
+    Speaker,
     UpdateCommand,
     UtilityCommand,
 )
@@ -491,6 +493,22 @@ class LGSoundbar:
         if command not in SWITCH_COMMANDS:
             raise ValueError(f"{command!r} is not an on/off setting")
         await self._send(Frame(Category.UTILITY, command, bytes((int(enabled),))))
+
+    async def mute_speakers(self, speakers: Speaker) -> None:
+        """Mute the given speakers; Speaker(0) unmutes them all.
+
+        Muting all but one plays only that one, as the LG app's sound check
+        does, with whatever the soundbar is playing. The soundbar echoes the
+        speakers it muted, which updates state.muted_speakers. Whether a mute
+        outlasts the connection is unconfirmed, so unmute before
+        disconnecting.
+        """
+        mask = Speaker(speakers)
+        if mask & ~ALL_SPEAKERS:
+            raise ValueError(f"{speakers!r} names no known speaker")
+        await self._send(
+            Frame(Category.UTILITY, UtilityCommand.SPEAKER_MUTE, bytes((int(mask),)))
+        )
 
     async def set_tone(self, bass: int, treble: int, middle: int = 0) -> None:
         """Set the tone bands, in the soundbar's tone control steps.
