@@ -18,14 +18,11 @@ firmware, resets settings or only serves LG's own diagnostics).
   channel 6.
   Here BlueZ connects the service by its UUID (its profile API) and finds
   the channel itself, reusing records it already has: a connection takes
-  0.2 to 2.5 s on an LG G1, with no lookup of its own each time. The
-  opening request is written within a few milliseconds of the connection
-  opening, and an LG G1 still reports the input it was on before moving to
-  Bluetooth (first input 0.03 to 0.15 s after the handover, the move 0.12
-  to 0.64 s; once only 49 ms apart). A lookup of the service (SDP) is a
-  Bluetooth connection, which wakes a soundbar that is off; on an LG G1
-  that is on it takes about 1.7 s and does not move it to Bluetooth. Its
-  record names the service "Serial Port Server Port 1".
+  0.2 to 2.5 s on an LG G1, with no lookup of its own each time (see "LG
+  G1" for what it does as the connection opens). A lookup of the service
+  (SDP) is a Bluetooth connection, which wakes a soundbar that is off; on
+  an LG G1 that is on it takes about 1.7 s and does not move it to
+  Bluetooth. Its record names the service "Serial Port Server Port 1".
 - There is no application-level authentication, encryption or session ID.
   Pairing is handled by the operating system. The app asks Android for an
   encrypted link; here the link has BlueZ's security for client profiles
@@ -79,9 +76,8 @@ input must be known first (`00/0b`). Replies use the same code.
 
 ## Connecting
 
-The app's start-up sequence. Each
-step marked *waits* is asked again every 3 seconds until answered, 3 times in
-all, after which the app disconnects:
+The app's start-up sequence. Each step marked *waits* is asked again every
+3 seconds until answered, 3 times in all, after which the app disconnects:
 
 1. `00/15` (Android check), then 50 ms later `00/16` (emergency check),
    `00/17 1f` (firmware chip types the app supports) and `00/0b` (current
@@ -102,13 +98,13 @@ This library follows that order and waits as the app does, with one
 difference: it carries on without an answer rather than disconnecting. It
 sends the opening messages and the request for the current input together,
 in the app's order, the moment the connection opens, and nothing else until
-the input is reported (see "Connecting, waking and scanning"). In step 6
+the input is reported (see "LG G1"). In step 6
 it asks for what the flags offer, as the app does, with two differences:
 the subwoofer and rear speaker states are also asked for with their level
 flags, and the sleep timer is asked for only from a soundbar without
 feature flags. Until the flags are known (or if a soundbar has none) it
-asks for everything. The connection states in step 4
-are those of the current input, not each listed input.
+asks for everything. The connection states in step 4 are those of the
+current input, not each listed input.
 
 Two answers change the start-up, in the app and here (neither is confirmed
 on a real soundbar: an LG G1 has no MTK chip and is not in emergency mode):
@@ -291,7 +287,7 @@ The connection queries (`3f`, `52`, `5f`, `66`) are sent on each input, as the
 LG app does, but this library shows none of them. The app only uses one:
 on the Optical input, the LG optical state (`3f`) picks whether the input is
 shown as an LG TV link ("LGOPT" on the soundbar) or plain Optical. It stores
-the others but shows none. There is no eARC query: on E-ARC an LG G1 answers
+the others but shows none. There is no eARC query: on eARC an LG G1 answers
 the HDMI ARC query, with the reply labelled `c3` (ARC), and says not
 connected, as plain ARC is not in use. An LG G1 answered every one of these
 queries with `00`.
@@ -436,46 +432,75 @@ The G1's manual agrees: "When this product detects Dolby Atmos® or DTS:X®
 stream, you cannot change sound effect to any other", and the soundbar shows
 "NOT SUPPORTED" if you try.
 
-## Connecting, waking and scanning
+## Power and connections
 
-What an LG G1 (with Auto Power on and BT LOCK off) does, as tested:
+There is no power on command, and the app does not offer one: it hides its
+power button while a Bluetooth soundbar is not connected and suggests
+checking that it is nearby and plugged in; it only offers turning on to
+Wi-Fi models in network standby. "Bluetooth standby mode" and "Bluetooth
+connection restriction" (BT LOCK) are Wi-Fi model settings in the app; on a
+G1, BT LOCK is set with the remote.
 
-- **Connecting wakes it.** Any Bluetooth connection wakes it from off, even a
-  bare `l2ping`; it then starts on Bluetooth, whatever input it was on.
-- **Connecting moves it to Bluetooth.** If it is on another input, it first
-  answers `00/0b` with that input, then reports Bluetooth about 0.1 to 0.3
-  seconds later. LG's app connecting does the same. Selecting the input
-  again works, but a G1 ignores `00/01 c4` (its eARC code), whether sent at
-  once or a second after the move, and takes `00/01 df` (Optical/HDMI ARC,
-  as the app selects it), after which it reports `d0` and, with the TV on,
-  `c4` about a second later. Sometimes it moves before answering `00/0b`,
-  and then reports Bluetooth first: the input it was on is not known. The feature
-  flags (`00/08`), which say whether Optical, ARC and eARC are one input,
-  arrive about 0.15 seconds after the move.
+As an LG G1 behaves (see "LG G1"), an application can tell whether the
+soundbar is on with a 5-second scan (for example `bluetooth-classic`'s
+`find_device_by_address()`), connect only when needed, and not reconnect
+after a connection drops. With `keep_input`, this library switches back to
+the input reported first if a connection moved it to Bluetooth.
+
+## Device specifics
+
+What real soundbars do, as tested. Short notes on single commands are in
+the command tables.
+
+### LG G1
+
+With Auto power on and BT LOCK off.
+
+#### Connecting and the move to Bluetooth
+
+- **Connecting moves it to Bluetooth.** If it is on another input, it moves
+  to Bluetooth shortly after a connection opens. LG's app connecting does
+  the same. No audio profile connects with the serial port: after a
+  connection, BlueZ showed the link and the remote control profile (AVRCP)
+  as known but not connected, and no audio stream (A2DP), so the move comes
+  from the serial port connection or what is sent on it.
 - **It only says what it was on if asked first.** Before the move it
   answers `00/0b` with the input it was on; after it, it reports only
   Bluetooth, and its own reports, unasked, have only ever said Bluetooth.
-  The LG app asks for the input last in its opening messages; this
-  library sends them and the input request together, the moment the
-  connection opens (from a worker thread, so a busy event loop cannot
-  delay it), and sends nothing else until the input is answered; then it
-  follows the app's start-up order (see "Connecting" above). Leaving out
-  the app's opening messages (`00/15` to `00/17`) did not stop the move,
-  but an LG S65TR does not answer the input request without them (see
-  "What an LG S65TR does"). Sent after them in the same write, a G1 still
-  answered before the move: in 6 connections (USB, Optical/HDMI ARC, HDMI,
-  one just after Home Assistant started) it came 0.06 to 0.12 seconds after
-  the connection opened, and the move 0.17 to 0.7 seconds after opening.
-- **Asked alone, the input is always reported before the move.** In 12
-  connections (eARC, USB, LG TV, HDMI) it came 0.02 to 0.1 seconds after the
-  connection opened, the feature flags by 0.2 seconds, and the move 0.2 to
-  0.7 seconds after opening.
+  When it moves before answering, it reports Bluetooth twice (its own
+  report of the move, then its answer), and the input it was on is not
+  known. This has been seen when Home Assistant was busy (at a restart, or
+  reloading). The diagnostics note it and how long opening the connection
+  took. (That it reports Bluetooth only once when on Bluetooth throughout is
+  unconfirmed.)
+- **How this library asks.** The LG app asks for the input last in its
+  opening messages. This library sends them and the input request in one
+  write, the moment the connection opens (from a worker thread, so a busy
+  event loop cannot delay it), and sends nothing else until the input is
+  answered; then it follows the app's start-up order (see "Connecting").
+  Leaving out the opening messages (`00/15` to `00/17`) did not stop the
+  move, but an LG S65TR does not answer the input request without them.
+- **When the input and the move come**, measured from the connection
+  opening:
+
+  | Sent as the connection opens | Connections | Input reported | Move to Bluetooth |
+  |---|---|---|---|
+  | `00/0b` alone | 12 (eARC, USB, LG TV, HDMI) | 0.02 to 0.1 s | 0.2 to 0.7 s |
+  | The opening messages, then `00/0b` | 6 (USB, Optical/HDMI ARC, HDMI, one just after Home Assistant started) | 0.06 to 0.12 s | 0.17 to 0.7 s |
+
+  In an earlier set, with the request written within a few milliseconds of
+  BlueZ's handover, the input came 0.03 to 0.15 s and the move 0.12 to
+  0.64 s after it (once only 49 ms apart).
 - **Following the LG app's start-up order, the feature flags come late**:
   0.3 to 0.6 seconds after opening (2.4 when Home Assistant was busy),
   often after the move. So this library keeps the flags from the last
   connection and uses them to switch back from Bluetooth to Optical/HDMI
   ARC without waiting; this connection's flags replace them when they
   arrive.
+- **Switching back to Optical/HDMI ARC.** It ignores `00/01 c4` (its eARC
+  code), whether sent at once or a second after the move, and takes
+  `00/01 df` (Optical/HDMI ARC, as the app selects it), after which it
+  reports `d0` and, with the TV on, `c4` about a second later.
 - **After switching back to HDMI, it moves itself to eARC about a second
   later**, with a TV on eARC and nothing on its HDMI input. Selecting HDMI
   again a few seconds later sticks. Going from Bluetooth to HDMI with the
@@ -492,51 +517,49 @@ What an LG G1 (with Auto Power on and BT LOCK off) does, as tested:
   as soon as it was reported (Optical/HDMI ARC once the flags were known,
   about 0.1 seconds after opening) stopped the move in 1 of 4 connections;
   in the others it moved anyway and was switched back again. Not used.
-- **It still sometimes moves before answering**, when Home Assistant is
-  busy (at a restart, or reloading): it then reports Bluetooth twice, its
-  own report of the move and then its answer, and the input it was on is
-  not known. The diagnostics note this and how long opening the connection
-  took. (That it reports Bluetooth only once when on Bluetooth throughout is
-  unconfirmed.)
-- **No audio profile connects with the serial port.** After a connection,
-  BlueZ showed the link and the remote control profile (AVRCP) as known but
-  not connected, and no audio stream (A2DP), so the move to Bluetooth comes
-  from the serial port connection or what is sent on it.
 - **The newest controller wins.** A second control connection takes over:
   the soundbar drops the older one (Home Assistant connecting kicked LG's app
   off). The app may then take it back by reconnecting.
+
+#### Waking, switching off and scanning
+
+- **Connecting wakes it.** Any Bluetooth connection wakes it from off, even a
+  bare `l2ping`; it then starts on Bluetooth, whatever input it was on.
 - **It resets the connection (`ECONNRESET`) as it switches off.**
 - **It is discoverable whenever it is on**, on any input and whatever is
-  connected (LG's app, phone audio, Home Assistant), and never while off. It
+  connected (LG's app, phone audio, Home Assistant), and not while off. It
   answers a Classic scan (inquiry) within about 4 seconds, and scanning does
-  not wake it. A scan cannot tell whether something else is connected.
-- **The TV switches it to E-ARC** when the TV turns on, reporting each input
+  not wake it. A scan cannot tell whether something else is connected. One
+  scan was seen to miss it while it was on, about 5 seconds after Home
+  Assistant closed a connection (a single case).
+- **The TV switches it to eARC** when the TV turns on, reporting each input
   in turn on the way. A switch away from Bluetooth made over the connection
   holds with the TV off.
 - **With BT LOCK on**, it does not answer at all while off (`connect` fails
   with "Host is down"), and may refuse connections on inputs other than BT
   and LG TV.
-- **With Auto Power off**, it does not answer at all while off either: a
+- **With Auto power off**, it does not answer at all while off either: a
   connection or lookup fails with "Host is down" (BlueZ:
   `br-connection-page-timeout`), so it cannot be woken over Bluetooth. Auto
-  Power is `1d` (Auto power) in the settings, on with `01`.
+  power is `1d` in the settings, on with `01`.
 
-An application can therefore tell whether the soundbar is on with a
-5-second scan (for example `bluetooth-classic`'s
-`find_device_by_address()`), connect only when needed, and not reconnect
-after a connection drops. With `keep_input`, this library switches back to
-the input reported first if a connection moved it to Bluetooth.
+#### From its manual
 
-There is no power on command, and the app does not offer one: it hides its
-power button while a Bluetooth soundbar is not connected and suggests
-checking that it is nearby and plugged in; it only offers turning on to
-Wi-Fi models in network standby. "Bluetooth standby mode" and "Bluetooth
-connection restriction" (BT LOCK) are Wi-Fi model settings in the app; on a
-G1, BT LOCK is set with the remote.
+- No sleep timer is mentioned, matching the G1 not answering `0d/14`.
+- Rear speakers are an optional kit (SPK8-S).
+- Ranges: subwoofer −15 to 6, center −6 to 6, rear −6 to 6, bass and treble
+  −5 to 5, matching what a G1 reports; volume 0 to 40 on the display,
+  though a G1 reports a volume maximum of 100 over Bluetooth.
+- Settings on the remote: surround, TV remote, Auto power and BT LOCK (which
+  limits Bluetooth connections to the BT and LG TV inputs; no app command for
+  it has been found). Night time, DRC, auto volume, dialog control, AV sync
+  and Neural:X are only in the app.
+- The Information button shows the audio format on OPT, ARC, E-ARC and HDMI
+  only, so the audio information query may only be answered on those inputs.
 
-## What an LG S65TR does
+### LG S65TR
 
-As seen in a few connections (Auto power on), where it differs from a G1:
+As seen in a few connections, with Auto power on, where it differs from a G1:
 
 - **It does not answer the input request alone.** Sent `00/0b` alone as the
   connection opens, it sent nothing at all for 5 seconds. With the app's
@@ -572,20 +595,6 @@ As seen in a few connections (Auto power on), where it differs from a G1:
   finally selects the input it was on again (`00/01 df`). It takes `0d/44`
   even though its `00/24` flags leave out the speaker mute sound check.
   The rear speakers were not connected, so their masks were not seen.
-
-## What an LG G1's manual adds
-
-- No sleep timer is mentioned, matching the G1 not answering `0d/14`.
-- Rear speakers are an optional kit (SPK8-S).
-- Ranges: subwoofer −15 to 6, center −6 to 6, rear −6 to 6, bass and treble
-  −5 to 5, matching what a G1 reports; volume 0 to 40 on the display,
-  though a G1 reports a volume maximum of 100 over Bluetooth.
-- Settings on the remote: surround, TV remote, Auto Power and BT LOCK (which
-  limits Bluetooth connections to the BT and LG TV inputs; no app command for
-  it has been found). Night time, DRC, auto volume, dialog control, AV sync
-  and Neural:X are only in the app.
-- The Information button shows the audio format on OPT, ARC, E-ARC and HDMI
-  only, so the audio information query may only be answered on those inputs.
 
 ## Other values
 
