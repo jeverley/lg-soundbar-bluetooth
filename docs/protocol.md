@@ -102,11 +102,12 @@ This library follows that order and waits as the app does, with one
 difference: it carries on without an answer rather than disconnecting. It
 sends the opening messages and the request for the current input together,
 in the app's order, the moment the connection opens, and nothing else until
-the input is reported (see "Connecting, waking and scanning"). In step 6 it asks for what the flags offer, as the app does,
-with two differences: the subwoofer and rear speaker states are also asked
-for with their level flags, and the sleep timer is asked for only from a
-soundbar without feature flags. Until the flags are known (or if a
-soundbar has none) it asks for everything. The connection states in step 4
+the input is reported (see "Connecting, waking and scanning"). In step 6
+it asks for what the flags offer, as the app does, with two differences:
+the subwoofer and rear speaker states are also asked for with their level
+flags, and the sleep timer is asked for only from a soundbar without
+feature flags. Until the flags are known (or if a soundbar has none) it
+asks for everything. The connection states in step 4
 are those of the current input, not each listed input.
 
 Two answers change the start-up, in the app and here (neither is confirmed
