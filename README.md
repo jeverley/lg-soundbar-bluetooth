@@ -113,14 +113,6 @@ Developed with AI assistance (Claude Code). Changes are reviewed and tested
 by the maintainer, and behaviour is confirmed on a real LG G1 before
 release.
 
-## Similar projects
-
-- [websterwh/lg-s75qr](https://github.com/websterwh/lg-s75qr), forked from
-  [dynamite-bud/lg-us60tr](https://github.com/dynamite-bud/lg-us60tr): a
-  Python client and Home Assistant integration tested on an LG S75QR. It
-  connects on a fixed RFCOMM channel (1, then 2), where this library lets
-  BlueZ find the soundbar's Serial Port service by its UUID.
-
 ## Credits
 
 Message formats were cross-checked against frames captured by
