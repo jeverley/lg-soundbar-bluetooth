@@ -509,10 +509,10 @@ With Auto power on and BT LOCK off.
   library selects it once more (Optical, ARC and eARC count as one).
   After the start-up, `connect(keep_input=True)` also waits for the
   soundbar to reach the input and selects it again if it has not (up to
-  twice), reporting how it went in `input_restore`.
-  To review: the start-up re-select only shortens the time on eARC (about 1
-  second instead of a few with the check after it), and has only been
-  seen with nothing on the HDMI input; drop it if it is not worth keeping.
+  twice), reporting how it went in `input_restore`. The start-up re-select
+  shortens the time on eARC to about a second, where the check after the
+  start-up alone takes a few. It has only been seen with nothing on the
+  HDMI input.
 - **Switching back before the move rarely stops it.** Selecting the input
   as soon as it was reported (Optical/HDMI ARC once the flags were known,
   about 0.1 seconds after opening) stopped the move in 1 of 4 connections;
