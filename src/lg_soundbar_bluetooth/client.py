@@ -74,6 +74,24 @@ MTK_BOOT_COMPLETED = 0x01
 CLOSE_TIMEOUT = 5.0
 
 
+def _opening_frames() -> list[Frame]:
+    """Return what the LG app sends as a connection opens, in its order.
+
+    Its opening messages (Android check, emergency check, the firmware chip
+    types it supports), then the request for the current input.
+    """
+    return [
+        Frame(Category.GENERAL, GeneralCommand.ANDROID_CHECK_COMMAND),
+        Frame(Category.GENERAL, GeneralCommand.EMERGENCY_CHECK_COMMAND),
+        Frame(
+            Category.GENERAL,
+            GeneralCommand.SUPPORTED_FIRMWARE_CHIP_TYPE,
+            bytes((SUPPORTED_CHIP_TYPES,)),
+        ),
+        Frame(Category.GENERAL, GeneralCommand.MODE),
+    ]
+
+
 class Link(Protocol):
     """A connection to the soundbar's serial port, as RfcommConnection is."""
 
@@ -535,9 +553,9 @@ class LGSoundbar:
         self._switched_back_again = False
         self.state = SoundbarState()
         started = time.monotonic()
-        # The link sends it the moment the connection opens, so a busy event
-        # loop cannot delay it.
-        opening_request = Frame(Category.GENERAL, GeneralCommand.MODE)
+        # The link sends them the moment the connection opens, so a busy event
+        # loop cannot delay them.
+        opening_request = _opening_frames()
         parser = FrameParser()
 
         def on_data(data: bytes) -> None:
@@ -557,7 +575,9 @@ class LGSoundbar:
         self._link = link
         try:
             await establish_rfcomm_connection(
-                link, timeout=timeout, write_on_open=opening_request.encode()
+                link,
+                timeout=timeout,
+                write_on_open=b"".join(frame.encode() for frame in opening_request),
             )
         except BaseException:
             if self._link is link:
@@ -574,7 +594,10 @@ class LGSoundbar:
         )
         self._timings["connecting"] = round(opened_at - started, 3)
         _LOGGER.debug("Opened the Serial Port service of %s", self.address)
-        _LOGGER.debug("Sent %s as the connection opened", opening_request)
+        _LOGGER.debug(
+            "Sent %s as the connection opened",
+            ", ".join(str(frame) for frame in opening_request),
+        )
         try:
             await self._handshake()
         except NotConnected as err:
@@ -597,18 +620,20 @@ class LGSoundbar:
         self._notify()
 
     async def _handshake(self) -> None:
-        """Run the LG app's start-up sequence, asking for the input first.
+        """Run the LG app's start-up sequence.
 
         A soundbar that is on moves to Bluetooth as a connection opens and
-        only reports the input it was on if asked before then. So the current
-        input is asked for first and alone, by the link as the connection
-        opens, and nothing else is sent until it is reported.
+        only reports the input it was on if asked before then. So the app's
+        opening messages and the request for the current input are sent by
+        the link as the connection opens, in the app's order, and nothing
+        else is sent until the input is reported. Some soundbars do not
+        answer the request for the input unless the opening messages come
+        first.
 
-        Then the app's sequence: its opening messages (which the app sends
-        before asking for the input), then each step after the answer to the
-        one before, as the app does: current state, supported inputs, the
-        feature list, then the extended feature flags if the feature list
-        says the soundbar has them, then the settings.
+        Then each step after the answer to the one before, as the app does:
+        current state, supported inputs, the feature list, then the extended
+        feature flags if the feature list says the soundbar has them, then
+        the settings.
         """
         if self._link is None:
             # Closed (reset) before Home Assistant took over the connection.
@@ -649,13 +674,13 @@ class LGSoundbar:
     async def _start_up(self, *, again: bool) -> None:
         """Run the start-up sequence once; see _handshake.
 
-        When run again, after the soundbar reports it has started up, it asks
-        for the current input again first.
+        When run again, after the soundbar reports it has started up, it sends
+        the opening messages and asks for the current input again first.
         """
         if again:
             self._function_known.clear()
             self._initial_function = None
-            await self._send(Frame(Category.GENERAL, GeneralCommand.MODE))
+            await self._send_many(_opening_frames())
         try:
             async with asyncio.timeout(HANDSHAKE_TIMEOUT):
                 await self._function_known.wait()
@@ -664,17 +689,6 @@ class LGSoundbar:
                 f"{self.address} did not report its current input"
             ) from err
         function = self.state.function
-        await self._send_many(
-            [
-                Frame(Category.GENERAL, GeneralCommand.ANDROID_CHECK_COMMAND),
-                Frame(Category.GENERAL, GeneralCommand.EMERGENCY_CHECK_COMMAND),
-                Frame(
-                    Category.GENERAL,
-                    GeneralCommand.SUPPORTED_FIRMWARE_CHIP_TYPE,
-                    bytes((SUPPORTED_CHIP_TYPES,)),
-                ),
-            ]
-        )
         await self._ask(
             lambda: Frame(self._require_function(), FunctionCommand.CURR_FEATURE_STATE),
             Frame(Category.GENERAL, GeneralCommand.MODEL_TYPE_INFO),
