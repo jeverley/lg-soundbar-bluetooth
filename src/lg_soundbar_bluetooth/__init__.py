@@ -1,6 +1,6 @@
 """Control LG soundbars over Bluetooth."""
 
-__version__ = "0.6.0"
+__version__ = "0.6.1"
 
 from bluetooth_classic import normalize_address
 

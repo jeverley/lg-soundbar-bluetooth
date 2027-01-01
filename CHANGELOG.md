@@ -1,6 +1,15 @@
 # CHANGELOG
 
 
+## v0.6.1 (2027-01-01)
+
+### Bug Fixes
+
+- Send the LG app's opening messages before asking for the input
+  ([#1](https://github.com/jeverley/lg-soundbar-bluetooth/pull/1),
+  [`f5bb1c1`](https://github.com/jeverley/lg-soundbar-bluetooth/commit/f5bb1c1ee18fa2aea0b99beb6fdb35199f55a11c))
+
+
 ## v0.6.0 (2026-11-25)
 
 ### Features
