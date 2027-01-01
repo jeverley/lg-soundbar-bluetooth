@@ -461,8 +461,10 @@ What an LG G1 (with Auto Power on and BT LOCK off) does, as tested:
   follows the app's start-up order (see "Connecting" above). Leaving out
   the app's opening messages (`00/15` to `00/17`) did not stop the move,
   but an LG S65TR does not answer the input request without them (see
-  "What an LG S65TR does"). Whether sending them first delays a G1's
-  answer is unconfirmed. The diagnostics record when each step happened.
+  "What an LG S65TR does"). Sent after them in the same write, a G1 still
+  answered before the move: in 6 connections (USB, Optical/HDMI ARC, HDMI,
+  one just after Home Assistant started) it came 0.06 to 0.12 seconds after
+  the connection opened, and the move 0.17 to 0.7 seconds after opening.
 - **Asked alone, the input is always reported before the move.** In 12
   connections (eARC, USB, LG TV, HDMI) it came 0.02 to 0.1 seconds after the
   connection opened, the feature flags by 0.2 seconds, and the move 0.2 to
