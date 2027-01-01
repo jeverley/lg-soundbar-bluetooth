@@ -271,10 +271,12 @@ class FakeSoundbar:
             return [Frame(0x0D, 0x2C, bytes([self.special_eq]))]
         if key == (0x0D, 0x25) and self.woofer_connected is not None:
             return [Frame(0x0D, 0x25, bytes([self.woofer_connected]))]
-        if key == (0x0D, 0x44) and frame.payload:
-            # Echoes the speakers it muted, as an S65TR does.
-            self.muted_speakers = frame.payload[0]
-            return [Frame(0x0D, 0x44, frame.payload[:1])]
+        if key == (0x0D, 0x44):
+            # Echoes the speakers it muted, as an S65TR does. Asked with no
+            # payload, it reports them (unconfirmed on a real soundbar).
+            if frame.payload:
+                self.muted_speakers = frame.payload[0]
+            return [Frame(0x0D, 0x44, bytes([self.muted_speakers]))]
         if key == (0x0D, 0x43) and self.rear_connected is not None:
             return [Frame(0x0D, 0x43, bytes([self.rear_connected, 0x03]))]
         if frame.major == 0x0D and frame.minor in self.levels:

@@ -31,6 +31,7 @@ from .const import (
     Category,
     EqCommand,
     Feature,
+    Feature2,
     Function,
     FunctionCommand,
     GeneralCommand,
@@ -415,6 +416,9 @@ class LGSoundbar:
             frames.append(Frame(Category.UTILITY, UtilityCommand.WOOFER_STATE))
         if self.state.asks_rear_state:
             frames.append(Frame(Category.UTILITY, UtilityCommand.REAR_STATE))
+        if self.state.supports_2(Feature2.SPEAKER_MUTE_SOUND_CHECK):
+            # The muted speakers, asked for with this flag, as by the app.
+            frames.append(Frame(Category.UTILITY, UtilityCommand.SPEAKER_MUTE))
         if self.state.firmware_info_available is not False:
             # Read-only: the chips and their versions. Newer soundbars are
             # asked with FIRMWARE_TYPE_NEW, as by the app.

@@ -231,14 +231,14 @@ class SoundbarState:
     def speaker_mute_supported(self) -> bool:
         """Return whether speakers can be muted one by one for a sound check.
 
-        The second extended feature list has a flag for it, but an S65TR,
-        which leaves it out, takes the command for the LG app's sound check,
-        which comes with smart diagnosis. So either flag counts. (A G1 has
-        the smart diagnosis flag; whether it takes the command is
-        unconfirmed.)
+        As the LG app offers its speaker by speaker sound check: with smart
+        diagnosis and either speaker state notification flag in the second
+        extended feature list. Without those flags (as on a G1) the app runs
+        a sound check that never mutes speakers.
         """
-        return self.supports(Feature.SMART_DIAGNOSIS) or self.supports_2(
-            Feature2.SPEAKER_MUTE_SOUND_CHECK
+        return self.supports(Feature.SMART_DIAGNOSIS) and (
+            self.supports_2(Feature2.SUBWOOFER_STATE)
+            or self.supports_2(Feature2.REAR_SPEAKER_STATE)
         )
 
     @property

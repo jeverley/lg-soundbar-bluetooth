@@ -218,6 +218,13 @@ it). One byte per 8 flags:
 | ThinQ app support | 5, 4 |
 | Usage statistics | 5, 5 |
 
+The app runs its speaker by speaker sound check, the only place it mutes
+speakers (`0d/44`), when the soundbar has the smart diagnosis flag (`00/08`)
+and either speaker state notification flag. Otherwise it runs a sound check
+that mutes nothing. The speaker mute flag only makes the app ask for the
+muted speakers (`0d/44` with no payload) at start-up. An LG S65TR sets both
+notification flags but not the speaker mute flag.
+
 ## General commands (`00/xx`)
 
 | Minor | Name | Send | Reply | Used here |
@@ -324,7 +331,7 @@ value, minimum, maximum; the app ignores level replies without a range.
 | `30` | Meridian EQ list | | | no (flag) |
 | `38` | Sound feedback (beep) | `01`/`00` | same | no (flag) |
 | `43` | Rear speaker state | none | state, then bit 0 left and bit 1 right connected; a G1 does not answer, even with rear speakers | yes (asked with the `00/24` flag, as by the app, or with the rear level flag) |
-| `44` | Speaker mute for sound check | mask of speakers to mute: `00` none, `01` main, `02` subwoofer, `08` rear left, `10` rear right | same | yes (`mute_speakers()`, offered with the smart diagnosis flag or the `00/24` flag; an S65TR takes it without the `00/24` flag, see "What an LG S65TR does") |
+| `44` | Speaker mute for sound check | mask of speakers to mute: `00` none, `01` main, `02` subwoofer, `08` rear left, `10` rear right | same | yes (`mute_speakers()`, offered as the app offers its speaker by speaker sound check, see "`00/24`"; the app uses it only in that check) |
 | `49` | LED display | value | same | no (needs `00/24`) |
 | `57` | Up-mixer | | | no (needs `00/24`) |
 | `58` | WOW Orchestra | | | no (needs `00/24`) |
@@ -591,10 +598,10 @@ As seen in a few connections, with Auto power on, where it differs from a G1:
 - **The app's sound check.** Run (`0d/24 00 00`) moves it to Bluetooth and
   sets the volume to 10. The phone then plays the test sound over
   Bluetooth audio, and the app mutes all speakers but one with `0d/44`:
-  `1a` (main only), then `19` (subwoofer only), with `00` after each, and
-  finally selects the input it was on again (`00/01 df`). It takes `0d/44`
-  even though its `00/24` flags leave out the speaker mute sound check.
-  The rear speakers were not connected, so their masks were not seen.
+  `1a` (main only), then `19` (subwoofer only). It unmutes (`00`) half a
+  second after each test sound ends and again when leaving the check, and
+  finally selects the input it was on again (`00/01 df`). The rear
+  speakers were not connected, so their masks were not seen.
 - **It mutes speakers one by one in normal use too.** On Optical/HDMI ARC,
   playing from the TV, without the sound check's run command, each mask
   did as its bits say (checked by ear): `1a` main only, `19` subwoofer only,

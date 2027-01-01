@@ -928,14 +928,49 @@ async def test_mute_speakers_refuses_unknown_speakers(soundbar: FakeSoundbar) ->
         await client.mute_speakers(Speaker(0x04))
 
 
-async def test_speaker_mute_is_supported_with_smart_diagnosis(
-    soundbar: FakeSoundbar,
-) -> None:
+def _flags(*features: Feature) -> frozenset[Feature]:
+    return frozenset(features)
+
+
+def test_speaker_mute_follows_the_app_s_speaker_by_speaker_sound_check() -> None:
+    smart = _flags(Feature.SMART_DIAGNOSIS)
+    woofer = frozenset({Feature2.SUBWOOFER_STATE})
+    rear = frozenset({Feature2.REAR_SPEAKER_STATE})
+    mute_flag = frozenset({Feature2.SPEAKER_MUTE_SOUND_CHECK})
+    # An S65TR: smart diagnosis and both notification flags, no mute flag.
+    assert SoundbarState(
+        features=smart, features_2=woofer | rear
+    ).speaker_mute_supported
+    assert SoundbarState(features=smart, features_2=rear).speaker_mute_supported
+    # A G1: smart diagnosis, no second list.
+    assert not SoundbarState(features=smart).speaker_mute_supported
+    assert not SoundbarState(
+        features=smart, features_2=mute_flag
+    ).speaker_mute_supported
+    assert not SoundbarState(
+        features=frozenset(), features_2=woofer | rear
+    ).speaker_mute_supported
+    assert not SoundbarState().speaker_mute_supported
+
+
+async def test_a_g1_is_not_offered_the_speaker_mute(soundbar: FakeSoundbar) -> None:
     client = make_client(soundbar)
     await client.connect()
-    # A G1's flags include smart diagnosis (byte 5, bit 5).
-    assert client.state.speaker_mute_supported
-    assert not SoundbarState().speaker_mute_supported
-    assert SoundbarState(
-        features=frozenset(), features_2=frozenset({Feature2.SPEAKER_MUTE_SOUND_CHECK})
-    ).speaker_mute_supported
+    assert not client.state.speaker_mute_supported
+    assert (0x0D, 0x44) not in {(f.major, f.minor) for f in soundbar.sent}
+
+
+async def test_connect_asks_for_the_muted_speakers_with_the_mute_flag(
+    soundbar: FakeSoundbar,
+) -> None:
+    flags = bytearray(soundbar.feature_flags)
+    flags[9] |= 0x80
+    soundbar.feature_flags = bytes(flags)
+    soundbar.feature_flags_2 = bytes([0x04])
+    soundbar.muted_speakers = 0x1A
+    client = make_client(soundbar)
+    await client.connect()
+    assert Frame(0x0D, 0x44) in soundbar.sent
+    assert client.state.muted_speakers == Speaker.SUBWOOFER | Speaker.REAR_LEFT | (
+        Speaker.REAR_RIGHT
+    )
