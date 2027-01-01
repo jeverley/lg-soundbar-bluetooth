@@ -151,6 +151,8 @@ class FakeSoundbar:
         # Special sound mode: 0 off, 1 Dolby Atmos, 2 DTS:X, 3 synced with TV.
         self.special_eq: int | None = None
         self.rear_connected: int | None = None
+        # The speakers muted with the speaker mute command (0d/44).
+        self.muted_speakers = 0
         # Firmware chips (MAIN and MICOM) and versions, as the LG app showed.
         self.firmware = {7: ("MAIN", "B210414A"), 5: ("MICOM", "M2103110")}
         self.model = "G1"
@@ -269,6 +271,10 @@ class FakeSoundbar:
             return [Frame(0x0D, 0x2C, bytes([self.special_eq]))]
         if key == (0x0D, 0x25) and self.woofer_connected is not None:
             return [Frame(0x0D, 0x25, bytes([self.woofer_connected]))]
+        if key == (0x0D, 0x44) and frame.payload:
+            # Echoes the speakers it muted, as an S65TR does.
+            self.muted_speakers = frame.payload[0]
+            return [Frame(0x0D, 0x44, frame.payload[:1])]
         if key == (0x0D, 0x43) and self.rear_connected is not None:
             return [Frame(0x0D, 0x43, bytes([self.rear_connected, 0x03]))]
         if frame.major == 0x0D and frame.minor in self.levels:

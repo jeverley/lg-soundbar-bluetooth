@@ -12,6 +12,7 @@ from bluetooth_classic import RfcommConnectError
 from lg_soundbar_bluetooth import (
     CannotConnect,
     Feature,
+    Feature2,
     Frame,
     GeneralCommand,
     HandshakeFailed,
@@ -19,6 +20,8 @@ from lg_soundbar_bluetooth import (
     Level,
     LGSoundbar,
     NotConnected,
+    SoundbarState,
+    Speaker,
     UtilityCommand,
 )
 from lg_soundbar_bluetooth.testing import ADDRESS, FakeSoundbar
@@ -896,3 +899,43 @@ async def test_a_close_that_hangs_lets_the_link_go(
     await client.connect()
     assert client.connected
     assert len(links) == 2
+
+
+async def test_mute_speakers_plays_only_the_others(soundbar: FakeSoundbar) -> None:
+    client = make_client(soundbar)
+    await client.connect()
+    assert client.state.muted_speakers is None
+    soundbar.sent.clear()
+
+    # Only the subwoofer plays.
+    await client.mute_speakers(Speaker.MAIN | Speaker.REAR_LEFT | Speaker.REAR_RIGHT)
+    await asyncio.sleep(0.01)
+    assert soundbar.sent == [Frame(0x0D, 0x44, b"\x19")]
+    assert client.state.muted_speakers == (
+        Speaker.MAIN | Speaker.REAR_LEFT | Speaker.REAR_RIGHT
+    )
+
+    await client.mute_speakers(Speaker(0))
+    await asyncio.sleep(0.01)
+    assert soundbar.sent[-1] == Frame(0x0D, 0x44, b"\x00")
+    assert client.state.muted_speakers == Speaker(0)
+
+
+async def test_mute_speakers_refuses_unknown_speakers(soundbar: FakeSoundbar) -> None:
+    client = make_client(soundbar)
+    await client.connect()
+    with pytest.raises(ValueError):
+        await client.mute_speakers(Speaker(0x04))
+
+
+async def test_speaker_mute_is_supported_with_smart_diagnosis(
+    soundbar: FakeSoundbar,
+) -> None:
+    client = make_client(soundbar)
+    await client.connect()
+    # A G1's flags include smart diagnosis (byte 5, bit 5).
+    assert client.state.speaker_mute_supported
+    assert not SoundbarState().speaker_mute_supported
+    assert SoundbarState(
+        features=frozenset(), features_2=frozenset({Feature2.SPEAKER_MUTE_SOUND_CHECK})
+    ).speaker_mute_supported
